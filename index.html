@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Optimal Timetable Scheduler</title>
+    <link rel="stylesheet" href="styles.css">
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- SheetJS for Excel Reading and Writing -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="logo-area">
+                <span class="logo-icon">🗓️</span>
+                <h1>Optimal Timetable Scheduler</h1>
+            </div>
+            <div class="header-actions">
+                <button id="howToUseBtn" class="btn btn-secondary">
+                    <span class="icon">❓</span> How to Use
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Dashboard -->
+        <main class="dashboard-grid">
+            <!-- Left Panel: Ingestion & Control -->
+            <section class="control-panel">
+                <!-- Action Card: Template Management -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2>1. Data Ingestion</h2>
+                        <span class="badge">Required</span>
+                    </div>
+                    <p class="card-description">Configure your scheduling parameters using our standard Excel template format.</p>
+                    
+                    <div class="action-buttons-group">
+                        <button id="downloadTemplateBtn" class="btn btn-primary btn-full">
+                            <span class="icon">📥</span> Download Excel Template
+                        </button>
+                    </div>
+
+                    <div class="drag-drop-zone" id="dropZone">
+                        <input type="file" id="fileInput" accept=".xlsx, .xls" class="file-input-hidden">
+                        <div class="drag-drop-content">
+                            <span class="upload-icon">📁</span>
+                            <p class="main-text">Drag and drop your filled Excel template here</p>
+                            <p class="sub-text">or <span class="highlight">browse files</span></p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Parameters Card (Absent Days and Rules Overview) -->
+                <div class="card">
+                    <div class="card-header">
+                        <h2>2. Scheduler Constraints</h2>
+                        <span class="badge info-badge">Automatic</span>
+                    </div>
+                    <p class="card-description">These constraints will be read directly from your uploaded template:</p>
+                    <ul class="constraint-preview-list">
+                        <li>
+                            <div class="constraint-label-wrapper">
+                                <span class="bullet">✓</span>
+                                <span class="label">Resource Absences</span>
+                                <span class="info-trigger" data-tooltip="Resource availability rules defined per-person in the 'Resources' sheet.">ℹ️</span>
+                            </div>
+                        </li>
+                        <li>
+                            <div class="constraint-label-wrapper">
+                                <span class="bullet">✓</span>
+                                <span class="label">Min/Max Working Hours</span>
+                                <span class="info-trigger" data-tooltip="Standard daily and weekly constraints per resource to prevent overwork or underwork.">ℹ️</span>
+                            </div>
+                        </li>
+                        <li>
+                            <div class="constraint-label-wrapper">
+                                <span class="bullet">✓</span>
+                                <span class="label">Department Shifts</span>
+                                <span class="info-trigger" data-tooltip="Explicit demands specifying the minimum number of resources required per department per shift.">ℹ️</span>
+                            </div>
+                        </li>
+                    </ul>
+
+                    <button id="generateScheduleBtn" class="btn btn-accent btn-full mt-lg" disabled>
+                        <span class="icon">⚙️</span> Run Scheduler Solver
+                    </button>
+                </div>
+            </section>
+
+            <!-- Right Panel: Data Validation & Schedule Outputs -->
+            <section class="display-panel">
+                <!-- Validation Log Card -->
+                <div class="card" id="validationCard">
+                    <div class="card-header">
+                        <h2>Ingested Data & Validation Status</h2>
+                        <span id="validationBadge" class="status-indicator idle">Awaiting File</span>
+                    </div>
+                    <div class="validation-content">
+                        <!-- Message displayed when idle -->
+                        <div id="validationIdleMsg" class="idle-message">
+                            <span class="status-icon">💤</span>
+                            <p>Upload a template file to validate resources and shift constraints.</p>
+                        </div>
+
+                        <!-- Error Alert Panel -->
+                        <div id="errorAlertPanel" class="error-alert-panel hidden">
+                            <div class="error-header">
+                                <span class="error-icon">⚠️</span>
+                                <h3>Data Validation Errors</h3>
+                            </div>
+                            <div class="error-list-container">
+                                <ul id="errorList"></ul>
+                            </div>
+                        </div>
+
+                        <!-- Data Preview Tabs -->
+                        <div id="dataPreviewContainer" class="hidden">
+                            <div class="preview-tabs">
+                                <button class="tab-btn active" data-tab="resourcesTab">Resources Preview (<span id="resourceCount">0</span>)</button>
+                                <button class="tab-btn" data-tab="requirementsTab">Shifts Preview (<span id="shiftCount">0</span>)</button>
+                            </div>
+                            
+                            <div class="tab-content active" id="resourcesTab">
+                                <div class="table-scroll-container">
+                                    <table id="resourcesTable">
+                                        <thead>
+                                            <tr>
+                                                <th>ID</th>
+                                                <th>Name</th>
+                                                <th>Department</th>
+                                                <th>Daily Hours (Min/Max)</th>
+                                                <th>Weekly Days (Min/Max)</th>
+                                                <th>Absent Days</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div class="tab-content" id="requirementsTab">
+                                <div class="table-scroll-container">
+                                    <table id="requirementsTable">
+                                        <thead>
+                                            <tr>
+                                                <th>Department</th>
+                                                <th>Day</th>
+                                                <th>Shift</th>
+                                                <th>Hours</th>
+                                                <th>Req. People</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Schedule Output Card (Stages 2/3) -->
+                <div class="card hidden" id="scheduleResultCard">
+                    <div class="card-header">
+                        <h2>Generated Timetable</h2>
+                        <div class="header-actions-group">
+                            <button id="exportScheduleBtn" class="btn btn-secondary btn-sm">
+                                <span class="icon">📤</span> Export to Excel
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="schedule-stats-bar">
+                        <div class="stat-item">
+                            <span class="stat-label">Total Allocated Shifts:</span>
+                            <span class="stat-val" id="statAllocated">0</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Violations Flagged:</span>
+                            <span class="stat-val" id="statViolations">0</span>
+                        </div>
+                    </div>
+
+                    <!-- Scheduler Solver Loading State -->
+                    <div id="solverLoading" class="solver-loading-overlay hidden">
+                        <div class="spinner"></div>
+                        <p>Finding optimal shift combinations...</p>
+                    </div>
+
+                    <!-- Violated Constraints Alerts -->
+                    <div id="violationAlertsPanel" class="violation-panel hidden">
+                        <h4>Constraint Violations Summary</h4>
+                        <ul id="violationList"></ul>
+                    </div>
+
+                    <!-- Timetable View -->
+                    <div class="timetable-view-container">
+                        <div class="table-scroll-container">
+                            <table id="timetableGrid">
+                                <!-- Generated Dynamically -->
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Help Modal -->
+    <div id="helpModal" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h2>How to Use the Scheduler</h2>
+                <button id="closeHelpBtn" class="modal-close-btn">&times;</button>
+            </div>
+            <div class="modal-body">
+                <ol class="help-steps">
+                    <li>
+                        <span class="step-num">1</span>
+                        <div class="step-desc">
+                            <strong>Download the Template:</strong> Click the "Download Excel Template" button to obtain a structured template containing mock records.
+                        </div>
+                    </li>
+                    <li>
+                        <span class="step-num">2</span>
+                        <div class="step-desc">
+                            <strong>Fill in your Data:</strong> Fill in the Resource details (IDs, names, constraints, absences) and the Shift requirements (departments, demands) inside the respective Excel sheets.
+                        </div>
+                    </li>
+                    <li>
+                        <span class="step-num">3</span>
+                        <div class="step-desc">
+                            <strong>Upload your File:</strong> Drag and drop your Excel file into the upload zone or browse to select it.
+                        </div>
+                    </li>
+                    <li>
+                        <span class="step-num">4</span>
+                        <div class="step-desc">
+                            <strong>Review Validation Logs:</strong> Fix any error reports that specify missing or malformed rows. The "Run Scheduler Solver" button becomes active once data passes validation cleanly.
+                        </div>
+                    </li>
+                    <li>
+                        <span class="step-num">5</span>
+                        <div class="step-desc">
+                            <strong>Solve & Export:</strong> Run the solver to produce the optimal assignments. Export the results back to an Excel file with one click.
+                        </div>
+                    </li>
+                </ol>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Info Tooltip Overlay -->
+    <div id="tooltipContainer" class="tooltip-container"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
